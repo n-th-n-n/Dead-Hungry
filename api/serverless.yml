@@ -1,0 +1,67 @@
+service: dead-hungry-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: ca-central-1
+  environment:
+    BUCKET_NAME: !Ref RecipesBucket
+  httpApi:
+    cors:
+      allowedOrigins:
+        - '*'
+      allowedHeaders:
+        - Content-Type
+      allowedMethods:
+        - GET
+        - POST
+        - OPTIONS
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+            - s3:PutObject
+            - s3:ListBucket
+          Resource:
+            - !Sub "arn:aws:s3:::${RecipesBucket}"
+            - !Sub "arn:aws:s3:::${RecipesBucket}/recipes.json"
+
+functions:
+  getRecipes:
+    handler: handler.getRecipes
+    events:
+      - httpApi:
+          path: /recipes
+          method: GET
+
+  saveRecipes:
+    handler: handler.saveRecipes
+    events:
+      - httpApi:
+          path: /recipes
+          method: POST
+
+plugins:
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: 4000
+
+resources:
+  Resources:
+    RecipesBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: dead-hungry-store-${sls:stage}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+
+  Outputs:
+    ApiUrl:
+      Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
