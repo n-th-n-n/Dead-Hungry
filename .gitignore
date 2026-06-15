@@ -3,3 +3,5 @@ dist/
 .env
 .serverless/
 *.local
+.DS_Store
+._*
