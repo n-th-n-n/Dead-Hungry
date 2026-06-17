@@ -1,0 +1,3 @@
+# Copy to .dev.vars (gitignored) for local `wrangler pages dev`.
+# Use the SAME value as forge's JWT_SECRET if you want consistency across both apps.
+JWT_SECRET="replace-with-a-long-random-string"

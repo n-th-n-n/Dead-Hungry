@@ -1,0 +1,9 @@
+name = "dead-hungry"
+compatibility_date = "2026-06-16"
+pages_build_output_dir = "dist"
+
+# Shares forge's D1 database + `users` table so one account logs into both apps.
+[[d1_databases]]
+binding = "DB"
+database_name = "forge-db"
+database_id = "d6d15f18-41d3-44dc-b124-ef837dfdcaf4"

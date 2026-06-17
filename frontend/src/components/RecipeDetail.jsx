@@ -1,5 +1,5 @@
 import { S } from "../styles.js"
-import { IconifyIcon } from "./IconPicker.jsx"
+import FoodImage from "./FoodImage.jsx"
 import { getBg } from "../constants.js"
 
 export default function RecipeDetail({ recipe: r, isFav, onClose, onFav, onEdit, onDelete, canEdit = true }) {
@@ -24,7 +24,7 @@ export default function RecipeDetail({ recipe: r, isFav, onClose, onFav, onEdit,
         >
           <i className="ti ti-x" style={{fontSize:18}}/>
         </div>
-        <IconifyIcon icon={r.icon} size={110} color="#F0EDE6" style={{position:"relative",zIndex:1}}/>
+        <FoodImage recipe={r} iconSize={110}/>
         <div style={S.heroLabel}>{r.tags?.[0]||"RECIPE"}</div>
       </div>
 

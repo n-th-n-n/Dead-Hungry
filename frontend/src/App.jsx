@@ -2,12 +2,14 @@ import { useState, useEffect, useCallback } from "react"
 import { getBg, nextId, SEED_RECIPES, DEFAULT_TAGS } from "./constants.js"
 import { S } from "./styles.js"
 import RecipeDetail from "./components/RecipeDetail.jsx"
-import { IconifyIcon } from "./components/IconPicker.jsx"
 import RecipeForm from "./components/RecipeForm.jsx"
 import TagManager from "./components/TagManager.jsx"
+import FoodImage from "./components/FoodImage.jsx"
+import Login from "./components/Login.jsx"
 
 const API_URL = import.meta.env.VITE_API_URL || ""
-const IS_LOCAL = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname.startsWith("192.168.")
+// Editing is enabled for any authenticated user (the app is gated behind login).
+const CAN_EDIT = true
 const LS_RECIPES = "dh-recipes"
 const LS_TAGS    = "dh-tags"
 const LS_FAVS    = "dh-favs"
@@ -32,7 +34,7 @@ if (!document.getElementById("dh-anim")) {
   document.head.appendChild(el)
 }
 
-export default function App() {
+function Cookbook({ user, onLogout }) {
   const [recipes, setRecipes]       = useState([])
   const [tags, setTags]             = useState(DEFAULT_TAGS)
   const [favs, setFavs]             = useState(new Set())
@@ -136,7 +138,8 @@ export default function App() {
               <span style={{ display:"block", fontSize:9, fontFamily:"'Barlow Condensed',sans-serif", fontWeight:700, letterSpacing:5, color:"#555", textTransform:"uppercase", marginTop:1 }}>A Cookbook Zine</span>
             </div>
             <div style={{ display:"flex", gap:8 }}>
-              IS_LOCAL && <div style={S.iconBtn} onClick={openNew}><Icon name="plus"/></div>
+              {CAN_EDIT && <div style={S.iconBtn} onClick={openNew}><Icon name="plus"/></div>}
+              <div style={S.iconBtn} onClick={onLogout} title="Log out"><Icon name="logout"/></div>
               <div style={S.iconBtn} onClick={() => setMobileMenuOpen(o => !o)}><Icon name="menu-2"/></div>
             </div>
           </div>
@@ -182,8 +185,8 @@ export default function App() {
                   onClick={() => setDetail(r)}>
                   <div style={{ height:105, display:"flex", alignItems:"center", justifyContent:"center", background:getBg(r.id), position:"relative", overflow:"hidden" }}>
                     <div style={S.hatch}/>
-                    <div style={{ position:"absolute", top:8, left:8, background:"#F5E642", color:"#0A0A0A", fontFamily:"'Bebas Neue',sans-serif", fontSize:10, letterSpacing:1.5, padding:"2px 7px", zIndex:2, transform:"rotate(-2deg)" }}>{r.tags?.[0]||"RECIPE"}</div>
-                    <IconifyIcon icon={r.icon} size={52} color="#F0EDE6" style={{position:"relative",zIndex:1}}/>
+                    <div style={{ position:"absolute", top:8, left:8, background:"#F5E642", color:"#0A0A0A", fontFamily:"'Bebas Neue',sans-serif", fontSize:10, letterSpacing:1.5, padding:"2px 7px", zIndex:3, transform:"rotate(-2deg)" }}>{r.tags?.[0]||"RECIPE"}</div>
+                    <FoodImage recipe={r} iconSize={52}/>
                   </div>
                   <div style={{ padding:"8px 10px 10px" }}>
                     <div style={{ fontFamily:"'Bebas Neue',sans-serif", fontSize:15, letterSpacing:1, color:"#F0EDE6", marginBottom:4 }}>{r.title.toUpperCase()}</div>
@@ -204,9 +207,9 @@ export default function App() {
           {filtered.map(r => (
             <div key={r.id} style={{ background:"#111", border:"1.5px solid #1A1A1A", overflow:"hidden", cursor:"pointer", position:"relative", transition:"border-color .15s" }}
               onClick={() => setDetail(r)}>
-              <div style={{ height:100, display:"flex", alignItems:"center", justifyContent:"center", background:getBg(r.id), position:"relative" }}>
+              <div style={{ height:100, display:"flex", alignItems:"center", justifyContent:"center", background:getBg(r.id), position:"relative", overflow:"hidden" }}>
                 <div style={S.hatch}/>
-                <IconifyIcon icon={r.icon} size={42} color="#F0EDE6" style={{position:"relative",zIndex:1}}/>
+                <FoodImage recipe={r} iconSize={42}/>
               </div>
               <div style={{ padding:"8px 10px 10px" }}>
                 <div style={{ fontFamily:"'Bebas Neue',sans-serif", fontSize:13, letterSpacing:.8, color:"#F0EDE6", lineHeight:1.15, marginBottom:5 }}>{r.title.toUpperCase()}</div>
@@ -221,7 +224,7 @@ export default function App() {
           <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:2, cursor:"pointer", color:"#F5E642", fontSize:9, fontWeight:700, letterSpacing:1.5, textTransform:"uppercase", fontFamily:"'Barlow Condensed',sans-serif" }}>
             <Icon name="home-2" style={{ fontSize:20 }}/>Home
           </div>
-          <div style={{ display: IS_LOCAL ? "flex" : "none", flexDirection:"column", alignItems:"center", gap:2, cursor:"pointer", color:"#888", fontSize:9, fontWeight:700, letterSpacing:1.5, textTransform:"uppercase", fontFamily:"'Barlow Condensed',sans-serif" }}
+          <div style={{ display: CAN_EDIT ? "flex" : "none", flexDirection:"column", alignItems:"center", gap:2, cursor:"pointer", color:"#888", fontSize:9, fontWeight:700, letterSpacing:1.5, textTransform:"uppercase", fontFamily:"'Barlow Condensed',sans-serif" }}
             onClick={openNew}>
             <Icon name="plus" style={{ fontSize:20 }}/>New
           </div>
@@ -236,7 +239,7 @@ export default function App() {
                 <Icon name="arrow-left" style={{ fontSize:18 }}/>
               </div>
               <div style={S.favBtn(favs.has(detail.id))} onClick={()=>toggleFav(detail.id)}><i className="ti ti-heart" style={{fontSize:18}}/></div>
-              <IconifyIcon icon={detail.icon} size={88} color="#F0EDE6" style={{position:"relative",zIndex:1}}/>
+              <FoodImage recipe={detail} iconSize={88}/>
               <div style={{ position:"absolute", bottom:0, left:0, background:"#FF2D78", fontFamily:"'Bebas Neue',sans-serif", fontSize:11, letterSpacing:2, color:"#F0EDE6", padding:"4px 12px" }}>{detail.tags?.[0]||"RECIPE"}</div>
             </div>
             <div style={{ padding:"1.25rem 1.25rem 5rem" }}>
@@ -279,7 +282,7 @@ export default function App() {
           </div>
         </div>
 
-        <button style={{...S.sidebarNewBtn, display: IS_LOCAL ? "flex" : "none"}} onClick={openNew}
+        <button style={{...S.sidebarNewBtn, display: CAN_EDIT ? "flex" : "none"}} onClick={openNew}
           onMouseEnter={e=>e.currentTarget.style.opacity=".82"}
           onMouseLeave={e=>e.currentTarget.style.opacity="1"}>
           <Icon name="plus" style={{fontSize:16,color:"#0A0A0A"}}/> NEW RECIPE
@@ -305,6 +308,15 @@ export default function App() {
           <div style={{color:syncColor,fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:2}}>{syncLabel}</div>
           {syncStatus==="local" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Set VITE_API_URL for S3</div>}
           {syncStatus==="error" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Saved locally</div>}
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:10,paddingTop:10,borderTop:"1px solid #1A1A1A"}}>
+            <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5}}>
+              <Icon name="user" style={{fontSize:11,color:"#444",marginRight:5}}/>{(user||"").toUpperCase()}
+            </span>
+            <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5,cursor:"pointer"}} onClick={onLogout}
+              onMouseEnter={e=>e.currentTarget.style.color="#FF2D78"} onMouseLeave={e=>e.currentTarget.style.color="#666"}>
+              LOG OUT <Icon name="logout" style={{fontSize:11,color:"inherit"}}/>
+            </span>
+          </div>
         </div>
       </aside>
 
@@ -320,7 +332,7 @@ export default function App() {
               <input style={S.searchInput} value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="Search recipes..."/>
               {searchQ && <span style={{cursor:"pointer",color:"#555",fontSize:13,flexShrink:0}} onClick={()=>setSearchQ("")}>✕</span>}
             </div>
-            <button style={{...S.topbarBtn, display: IS_LOCAL ? "flex" : "none"}} onClick={openNew}
+            <button style={{...S.topbarBtn, display: CAN_EDIT ? "flex" : "none"}} onClick={openNew}
               onMouseEnter={e=>e.currentTarget.style.opacity=".82"}
               onMouseLeave={e=>e.currentTarget.style.opacity="1"}>
               <Icon name="plus" style={{fontSize:15,color:"#0A0A0A"}}/> NEW RECIPE
@@ -339,7 +351,7 @@ export default function App() {
                     onMouseLeave={e=>{e.currentTarget.style.borderColor="#1A1A1A";e.currentTarget.style.transform=""}}>
                     <div style={{...S.featImg,background:getBg(r.id)}}>
                       <div style={S.hatch}/><div style={S.tagStamp}>{r.tags?.[0]||"RECIPE"}</div>
-                      <IconifyIcon icon={r.icon} size={72} color="#F0EDE6" style={{position:"relative",zIndex:1}}/>
+                      <FoodImage recipe={r} iconSize={72}/>
                     </div>
                     <div style={S.featBody}>
                       <div style={S.featTitle}>{r.title.toUpperCase()}</div>
@@ -370,7 +382,7 @@ export default function App() {
                   onMouseLeave={e=>{e.currentTarget.style.borderColor="#1A1A1A";e.currentTarget.style.transform="";e.currentTarget.style.boxShadow=""}}>
                   <div style={{...S.cardImg,background:getBg(r.id)}}>
                     <div style={S.hatch}/>
-                    <IconifyIcon icon={r.icon} size={56} color="#F0EDE6" style={{position:"relative",zIndex:1}}/>
+                    <FoodImage recipe={r} iconSize={56}/>
                   </div>
                   <div style={S.cardBody}>
                     <div style={S.cardTitle}>{r.title.toUpperCase()}</div>
@@ -387,13 +399,13 @@ export default function App() {
       {detail && (
         <div style={S.detailBackdrop} onClick={e=>{if(e.target===e.currentTarget)setDetail(null)}}>
           <div style={S.detailPanel}>
-            <RecipeDetail recipe={detail} isFav={favs.has(detail.id)} onClose={()=>setDetail(null)} onFav={()=>toggleFav(detail.id)} onEdit={()=>openEdit(detail)} onDelete={handleDelete} canEdit={IS_LOCAL}/>
+            <RecipeDetail recipe={detail} isFav={favs.has(detail.id)} onClose={()=>setDetail(null)} onFav={()=>toggleFav(detail.id)} onEdit={()=>openEdit(detail)} onDelete={handleDelete} canEdit={CAN_EDIT}/>
           </div>
         </div>
       )}
 
       {/* Form panel */}
-      {showForm && IS_LOCAL && (
+      {showForm && CAN_EDIT && (
         <div style={S.formBackdrop} onClick={e=>{if(e.target===e.currentTarget){setShowForm(false);setEditTarget(null)}}}>
           <div style={S.formPanel}>
             <RecipeForm initial={editTarget} tags={tags} onSave={handleSave} onClose={()=>{setShowForm(false);setEditTarget(null)}}/>
@@ -404,4 +416,35 @@ export default function App() {
       {showTM && <TagManager tags={tags} onUpdate={handleTagsUpdate} onClose={()=>setShowTM(false)}/>}
     </div>
   )
+}
+
+// ── Auth gate ──────────────────────────────────────────────────────────────────
+export default function App() {
+  const [authState, setAuthState] = useState("checking") // checking | out | in
+  const [user, setUser]           = useState(null)
+
+  useEffect(() => {
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(d => { setUser(d.username); setAuthState("in") })
+      .catch(() => setAuthState("out"))
+  }, [])
+
+  const handleLogout = async () => {
+    try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }) } catch {}
+    setUser(null); setAuthState("out")
+  }
+
+  if (authState === "checking") {
+    return (
+      <div style={{ minHeight:"100vh", background:"#0A0A0A", display:"flex", alignItems:"center", justifyContent:"center",
+        color:"#333", fontFamily:"'Bebas Neue',sans-serif", fontSize:20, letterSpacing:3 }}>
+        DEAD<span style={{ color:"#F5E642" }}>/</span>HUNGRY
+      </div>
+    )
+  }
+  if (authState === "out") {
+    return <Login onSuccess={(u) => { setUser(u); setAuthState("in") }} />
+  }
+  return <Cookbook user={user} onLogout={handleLogout} />
 }
