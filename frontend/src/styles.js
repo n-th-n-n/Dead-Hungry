@@ -160,7 +160,7 @@ export const S = {
     overflow: "hidden", cursor: "pointer", position: "relative",
     transition: "border-color .15s, transform .15s, box-shadow .15s",
   },
-  cardImg: { height: 180, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" },
+  cardImg: { height: 180, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" },
   cardBody: { padding: "12px 14px 14px" },
   cardTitle: { fontFamily: "'Bebas Neue',sans-serif", fontSize: 16, letterSpacing: .8, color: "#F0EDE6", lineHeight: 1.2, marginBottom: 8 },
   cardTags: { display: "flex", gap: 4, flexWrap: "wrap" },
