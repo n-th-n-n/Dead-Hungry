@@ -7,9 +7,7 @@ import TagManager from "./components/TagManager.jsx"
 import FoodImage from "./components/FoodImage.jsx"
 import Login from "./components/Login.jsx"
 
-const API_URL = import.meta.env.VITE_API_URL || ""
-// Editing is enabled for any authenticated user (the app is gated behind login).
-const CAN_EDIT = true
+const RECIPES_API = "/api/recipes" // Cloudflare Pages Function backed by D1 (forge-db)
 const LS_RECIPES = "dh-recipes"
 const LS_TAGS    = "dh-tags"
 const LS_FAVS    = "dh-favs"
@@ -34,7 +32,7 @@ if (!document.getElementById("dh-anim")) {
   document.head.appendChild(el)
 }
 
-function Cookbook({ user, onLogout }) {
+function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
   const [recipes, setRecipes]       = useState([])
   const [tags, setTags]             = useState(DEFAULT_TAGS)
   const [favs, setFavs]             = useState(new Set())
@@ -60,40 +58,42 @@ function Cookbook({ user, onLogout }) {
     return () => window.removeEventListener("resize", update)
   }, [])
 
-  const isConfigured = API_URL.trim().length > 0
-
   useEffect(() => {
     try {
       const f = localStorage.getItem(LS_FAVS); if (f) setFavs(new Set(JSON.parse(f)))
       const t = localStorage.getItem(LS_TAGS); if (t) setTags(JSON.parse(t))
     } catch {}
-    if (!isConfigured) {
-      setSyncStatus("local")
-      try { const s = localStorage.getItem(LS_RECIPES); setRecipes(s ? JSON.parse(s) : SEED_RECIPES) }
-      catch { setRecipes(SEED_RECIPES) }
-      return
-    }
     setSyncStatus("syncing")
-    fetch(`${API_URL}/recipes`)
+    fetch(RECIPES_API, { credentials: "same-origin" })
       .then(r => { if (!r.ok) throw new Error(r.status); return r.json() })
-      .then(data => { setRecipes(data.length ? data : SEED_RECIPES); setSyncStatus("idle") })
+      .then(data => {
+        const list = Array.isArray(data) && data.length ? data : SEED_RECIPES
+        setRecipes(list)
+        try { localStorage.setItem(LS_RECIPES, JSON.stringify(list)) } catch {}
+        setSyncStatus("idle")
+      })
       .catch(() => {
+        // No backend reachable (e.g. plain `vite dev`, or offline) — use the local cache.
         try { const s = localStorage.getItem(LS_RECIPES); setRecipes(s ? JSON.parse(s) : SEED_RECIPES) } catch { setRecipes(SEED_RECIPES) }
-        setSyncStatus("error")
+        setSyncStatus("local")
       })
   }, [])
 
   const saveRecipes = useCallback(async (updated) => {
     setRecipes(updated)
     try { localStorage.setItem(LS_RECIPES, JSON.stringify(updated)) } catch {}
-    if (!isConfigured) return
     setSyncStatus("syncing")
     try {
-      const res = await fetch(`${API_URL}/recipes`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(updated) })
+      const res = await fetch(RECIPES_API, {
+        method: "POST",
+        credentials: "same-origin", // send the dh_session cookie so the write is authorized
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updated),
+      })
       if (!res.ok) throw new Error(res.status)
       setSyncStatus("saved"); setTimeout(() => setSyncStatus("idle"), 2000)
     } catch { setSyncStatus("error") }
-  }, [isConfigured])
+  }, [])
 
   const saveTags = (updated) => { setTags(updated); try { localStorage.setItem(LS_TAGS, JSON.stringify(updated)) } catch {} }
   const handleTagsUpdate = (updated) => {
@@ -138,8 +138,10 @@ function Cookbook({ user, onLogout }) {
               <span style={{ display:"block", fontSize:9, fontFamily:"'Barlow Condensed',sans-serif", fontWeight:700, letterSpacing:5, color:"#555", textTransform:"uppercase", marginTop:1 }}>A Cookbook Zine</span>
             </div>
             <div style={{ display:"flex", gap:8 }}>
-              {CAN_EDIT && <div style={S.iconBtn} onClick={openNew}><Icon name="plus"/></div>}
-              <div style={S.iconBtn} onClick={onLogout} title="Log out"><Icon name="logout"/></div>
+              {canEdit && <div style={S.iconBtn} onClick={openNew}><Icon name="plus"/></div>}
+              {canEdit
+                ? <div style={S.iconBtn} onClick={onLogout} title="Log out"><Icon name="logout"/></div>
+                : <div style={S.iconBtn} onClick={onLoginClick} title="Log in"><Icon name="login"/></div>}
               <div style={S.iconBtn} onClick={() => setMobileMenuOpen(o => !o)}><Icon name="menu-2"/></div>
             </div>
           </div>
@@ -224,7 +226,7 @@ function Cookbook({ user, onLogout }) {
           <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:2, cursor:"pointer", color:"#F5E642", fontSize:9, fontWeight:700, letterSpacing:1.5, textTransform:"uppercase", fontFamily:"'Barlow Condensed',sans-serif" }}>
             <Icon name="home-2" style={{ fontSize:20 }}/>Home
           </div>
-          <div style={{ display: CAN_EDIT ? "flex" : "none", flexDirection:"column", alignItems:"center", gap:2, cursor:"pointer", color:"#888", fontSize:9, fontWeight:700, letterSpacing:1.5, textTransform:"uppercase", fontFamily:"'Barlow Condensed',sans-serif" }}
+          <div style={{ display: canEdit ? "flex" : "none", flexDirection:"column", alignItems:"center", gap:2, cursor:"pointer", color:"#888", fontSize:9, fontWeight:700, letterSpacing:1.5, textTransform:"uppercase", fontFamily:"'Barlow Condensed',sans-serif" }}
             onClick={openNew}>
             <Icon name="plus" style={{ fontSize:20 }}/>New
           </div>
@@ -248,10 +250,12 @@ function Cookbook({ user, onLogout }) {
               {detail.tags?.length>0 && <div style={{ display:"flex", gap:5, flexWrap:"wrap", marginBottom:"1.25rem" }}>{detail.tags.map(t=><span key={t} style={{ fontFamily:"'Bebas Neue',sans-serif", fontSize:11, letterSpacing:1.5, padding:"3px 10px", border:"1.5px solid #1A1A1A", color:"#777" }}>{t}</span>)}</div>}
               {detail.ingredients?.length>0 && (<><div style={S.sectionH}>// INGREDIENTS</div><ul style={S.ingList}>{detail.ingredients.map(([name,amt],i)=>(<li key={i} style={{...S.ingItem,borderBottom:i===detail.ingredients.length-1?"none":"1px solid #141414"}}><span>{name}</span><span style={S.ingAmt}>{amt}</span></li>))}</ul></>)}
               {detail.steps?.length>0 && (<><div style={S.sectionH}>// METHOD</div><ol style={S.stepList}>{detail.steps.map((step,i)=>(<li key={i} style={S.stepItem}><div style={S.stepNum}>{String(i+1).padStart(2,"00")}</div><div style={S.stepText}>{step}</div></li>))}</ol></>)}
-              <div style={S.actionRow}>
-                <button style={S.editBtn} onClick={()=>openEdit(detail)}>✎ EDIT</button>
-                <button style={S.deleteBtn} onClick={()=>handleDelete(detail.id)}>✕ DELETE</button>
-              </div>
+              {canEdit && (
+                <div style={S.actionRow}>
+                  <button style={S.editBtn} onClick={()=>openEdit(detail)}>✎ EDIT</button>
+                  <button style={S.deleteBtn} onClick={()=>handleDelete(detail.id)}>✕ DELETE</button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -282,7 +286,7 @@ function Cookbook({ user, onLogout }) {
           </div>
         </div>
 
-        <button style={{...S.sidebarNewBtn, display: CAN_EDIT ? "flex" : "none"}} onClick={openNew}
+        <button style={{...S.sidebarNewBtn, display: canEdit ? "flex" : "none"}} onClick={openNew}
           onMouseEnter={e=>e.currentTarget.style.opacity=".82"}
           onMouseLeave={e=>e.currentTarget.style.opacity="1"}>
           <Icon name="plus" style={{fontSize:16,color:"#0A0A0A"}}/> NEW RECIPE
@@ -306,16 +310,25 @@ function Cookbook({ user, onLogout }) {
 
         <div style={S.sidebarSync}>
           <div style={{color:syncColor,fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:2}}>{syncLabel}</div>
-          {syncStatus==="local" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Set VITE_API_URL for S3</div>}
+          {syncStatus==="local" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Offline — using local cache</div>}
           {syncStatus==="error" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Saved locally</div>}
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:10,paddingTop:10,borderTop:"1px solid #1A1A1A"}}>
-            <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5}}>
-              <Icon name="user" style={{fontSize:11,color:"#444",marginRight:5}}/>{(user||"").toUpperCase()}
-            </span>
-            <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5,cursor:"pointer"}} onClick={onLogout}
-              onMouseEnter={e=>e.currentTarget.style.color="#FF2D78"} onMouseLeave={e=>e.currentTarget.style.color="#666"}>
-              LOG OUT <Icon name="logout" style={{fontSize:11,color:"inherit"}}/>
-            </span>
+            {canEdit ? (
+              <>
+                <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5}}>
+                  <Icon name="user" style={{fontSize:11,color:"#444",marginRight:5}}/>{(user||"").toUpperCase()}
+                </span>
+                <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5,cursor:"pointer"}} onClick={onLogout}
+                  onMouseEnter={e=>e.currentTarget.style.color="#FF2D78"} onMouseLeave={e=>e.currentTarget.style.color="#666"}>
+                  LOG OUT <Icon name="logout" style={{fontSize:11,color:"inherit"}}/>
+                </span>
+              </>
+            ) : (
+              <span style={{color:"#666",fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:1.5,cursor:"pointer"}} onClick={onLoginClick}
+                onMouseEnter={e=>e.currentTarget.style.color="#F5E642"} onMouseLeave={e=>e.currentTarget.style.color="#666"}>
+                <Icon name="login" style={{fontSize:11,color:"inherit",marginRight:5}}/>LOG IN TO EDIT
+              </span>
+            )}
           </div>
         </div>
       </aside>
@@ -332,7 +345,7 @@ function Cookbook({ user, onLogout }) {
               <input style={S.searchInput} value={searchQ} onChange={e=>setSearchQ(e.target.value)} placeholder="Search recipes..."/>
               {searchQ && <span style={{cursor:"pointer",color:"#555",fontSize:13,flexShrink:0}} onClick={()=>setSearchQ("")}>✕</span>}
             </div>
-            <button style={{...S.topbarBtn, display: CAN_EDIT ? "flex" : "none"}} onClick={openNew}
+            <button style={{...S.topbarBtn, display: canEdit ? "flex" : "none"}} onClick={openNew}
               onMouseEnter={e=>e.currentTarget.style.opacity=".82"}
               onMouseLeave={e=>e.currentTarget.style.opacity="1"}>
               <Icon name="plus" style={{fontSize:15,color:"#0A0A0A"}}/> NEW RECIPE
@@ -399,13 +412,13 @@ function Cookbook({ user, onLogout }) {
       {detail && (
         <div style={S.detailBackdrop} onClick={e=>{if(e.target===e.currentTarget)setDetail(null)}}>
           <div style={S.detailPanel}>
-            <RecipeDetail recipe={detail} isFav={favs.has(detail.id)} onClose={()=>setDetail(null)} onFav={()=>toggleFav(detail.id)} onEdit={()=>openEdit(detail)} onDelete={handleDelete} canEdit={CAN_EDIT}/>
+            <RecipeDetail recipe={detail} isFav={favs.has(detail.id)} onClose={()=>setDetail(null)} onFav={()=>toggleFav(detail.id)} onEdit={()=>openEdit(detail)} onDelete={handleDelete} canEdit={canEdit}/>
           </div>
         </div>
       )}
 
       {/* Form panel */}
-      {showForm && CAN_EDIT && (
+      {showForm && canEdit && (
         <div style={S.formBackdrop} onClick={e=>{if(e.target===e.currentTarget){setShowForm(false);setEditTarget(null)}}}>
           <div style={S.formPanel}>
             <RecipeForm initial={editTarget} tags={tags} onSave={handleSave} onClose={()=>{setShowForm(false);setEditTarget(null)}}/>
@@ -418,33 +431,40 @@ function Cookbook({ user, onLogout }) {
   )
 }
 
-// ── Auth gate ──────────────────────────────────────────────────────────────────
+// ── Public read, login-gated editing ─────────────────────────────────────────────
+// Everyone can view the cookbook. Logging in only unlocks add/edit/delete; the login
+// form is an optional overlay, not a gate.
 export default function App() {
-  const [authState, setAuthState] = useState("checking") // checking | out | in
-  const [user, setUser]           = useState(null)
+  const [user, setUser]           = useState(null) // null = anonymous (read-only)
+  const [showLogin, setShowLogin] = useState(false)
 
   useEffect(() => {
+    // Restore an existing session if present; failure just means anonymous/read-only.
     fetch("/api/auth/me", { credentials: "same-origin" })
       .then(r => r.ok ? r.json() : Promise.reject())
-      .then(d => { setUser(d.username); setAuthState("in") })
-      .catch(() => setAuthState("out"))
+      .then(d => setUser(d.username))
+      .catch(() => {})
   }, [])
 
   const handleLogout = async () => {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }) } catch {}
-    setUser(null); setAuthState("out")
+    setUser(null)
   }
 
-  if (authState === "checking") {
-    return (
-      <div style={{ minHeight:"100vh", background:"#0A0A0A", display:"flex", alignItems:"center", justifyContent:"center",
-        color:"#333", fontFamily:"'Bebas Neue',sans-serif", fontSize:20, letterSpacing:3 }}>
-        DEAD<span style={{ color:"#F5E642" }}>/</span>HUNGRY
-      </div>
-    )
-  }
-  if (authState === "out") {
-    return <Login onSuccess={(u) => { setUser(u); setAuthState("in") }} />
-  }
-  return <Cookbook user={user} onLogout={handleLogout} />
+  return (
+    <>
+      <Cookbook
+        user={user}
+        canEdit={!!user}
+        onLogout={handleLogout}
+        onLoginClick={() => setShowLogin(true)}
+      />
+      {showLogin && (
+        <Login
+          onSuccess={(u) => { setUser(u); setShowLogin(false) }}
+          onClose={() => setShowLogin(false)}
+        />
+      )}
+    </>
+  )
 }

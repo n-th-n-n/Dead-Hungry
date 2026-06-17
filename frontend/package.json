@@ -8,7 +8,6 @@
     "dev:cf": "npm run build && wrangler pages dev",
     "build": "node node_modules/vite/bin/vite.js build",
     "preview": "node node_modules/vite/bin/vite.js preview",
-    "create-user": "node scripts/create-user.mjs",
     "deploy": "npm run build && wrangler pages deploy --commit-dirty=true"
   },
   "dependencies": {

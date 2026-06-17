@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-export default function Login({ onSuccess }) {
+export default function Login({ onSuccess, onClose }) {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError]       = useState("")
@@ -30,8 +30,15 @@ export default function Login({ onSuccess }) {
   }
 
   return (
-    <div style={st.container}>
+    <div style={st.container} onClick={e => { if (onClose && e.target === e.currentTarget) onClose() }}>
       <form style={st.form} onSubmit={handleSubmit}>
+        {onClose && (
+          <div style={st.close} onClick={onClose} title="Close"
+            onMouseEnter={e => e.currentTarget.style.borderColor = "#F5E642"}
+            onMouseLeave={e => e.currentTarget.style.borderColor = "#333"}>
+            <i className="ti ti-x" style={{ fontSize: 16 }} />
+          </div>
+        )}
         <div style={st.logoWrap}>
           <div style={st.tape1} /><div style={st.tape2} />
           <div style={st.logo}>
@@ -70,7 +77,8 @@ export default function Login({ onSuccess }) {
 
 const st = {
   container: {
-    minHeight: "100vh", background: "#0A0A0A", display: "flex",
+    position: "fixed", inset: 0, zIndex: 300,
+    background: "rgba(10,10,10,.92)", display: "flex",
     alignItems: "center", justifyContent: "center", padding: "1.5rem",
     fontFamily: "'Barlow Condensed',sans-serif",
   },
@@ -78,6 +86,12 @@ const st = {
     width: "100%", maxWidth: 340, display: "flex", flexDirection: "column", gap: 14,
     background: "#0D0D0D", border: "2px solid #1A1A1A", padding: "2.25rem 1.75rem",
     position: "relative",
+  },
+  close: {
+    position: "absolute", top: 10, right: 10, width: 30, height: 30,
+    display: "flex", alignItems: "center", justifyContent: "center",
+    border: "1.5px solid #333", color: "#888", cursor: "pointer",
+    background: "#0A0A0A",
   },
   logoWrap: { position: "relative", marginBottom: ".75rem", alignSelf: "center" },
   tape1: { position: "absolute", top: -22, left: 4, width: 60, height: 16, background: "#F5E642", opacity: .85, transform: "rotate(-2deg)" },
