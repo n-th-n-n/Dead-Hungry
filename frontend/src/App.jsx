@@ -1,16 +1,12 @@
 import { useState, useEffect, useCallback } from "react"
-import { getBg, nextId, SEED_RECIPES, DEFAULT_TAGS } from "./constants.js"
+import { getBg, nextId, DEFAULT_TAGS } from "./constants.js"
 import { S } from "./styles.js"
 import RecipeDetail from "./components/RecipeDetail.jsx"
 import RecipeForm from "./components/RecipeForm.jsx"
-import TagManager from "./components/TagManager.jsx"
 import FoodImage from "./components/FoodImage.jsx"
 import Login from "./components/Login.jsx"
 
 const RECIPES_API = "/api/recipes" // Cloudflare Pages Function backed by D1 (forge-db)
-const LS_RECIPES = "dh-recipes"
-const LS_TAGS    = "dh-tags"
-const LS_FAVS    = "dh-favs"
 
 function Icon({ name, style }) {
   return <i className={`ti ti-${name}`} style={{ fontSize:18, ...style }} aria-hidden="true" />
@@ -34,14 +30,11 @@ if (!document.getElementById("dh-anim")) {
 
 function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
   const [recipes, setRecipes]       = useState([])
-  const [tags, setTags]             = useState(DEFAULT_TAGS)
-  const [favs, setFavs]             = useState(new Set())
   const [activeTag, setActiveTag]   = useState("ALL")
   const [searchQ, setSearchQ]       = useState("")
   const [detail, setDetail]         = useState(null)
   const [showForm, setShowForm]     = useState(false)
   const [editTarget, setEditTarget] = useState(null)
-  const [showTM, setShowTM]         = useState(false)
   const [syncStatus, setSyncStatus] = useState("idle")
   const [isMobile, setIsMobile]     = useState(false)
   const [cols, setCols]             = useState(3)
@@ -59,29 +52,18 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
   }, [])
 
   useEffect(() => {
-    try {
-      const f = localStorage.getItem(LS_FAVS); if (f) setFavs(new Set(JSON.parse(f)))
-      const t = localStorage.getItem(LS_TAGS); if (t) setTags(JSON.parse(t))
-    } catch {}
     setSyncStatus("syncing")
     fetch(RECIPES_API, { credentials: "same-origin" })
       .then(r => { if (!r.ok) throw new Error(r.status); return r.json() })
       .then(data => {
-        const list = Array.isArray(data) && data.length ? data : SEED_RECIPES
-        setRecipes(list)
-        try { localStorage.setItem(LS_RECIPES, JSON.stringify(list)) } catch {}
+        setRecipes(Array.isArray(data) ? data : [])
         setSyncStatus("idle")
       })
-      .catch(() => {
-        // No backend reachable (e.g. plain `vite dev`, or offline) — use the local cache.
-        try { const s = localStorage.getItem(LS_RECIPES); setRecipes(s ? JSON.parse(s) : SEED_RECIPES) } catch { setRecipes(SEED_RECIPES) }
-        setSyncStatus("local")
-      })
+      .catch(() => setSyncStatus("error"))
   }, [])
 
   const saveRecipes = useCallback(async (updated) => {
     setRecipes(updated)
-    try { localStorage.setItem(LS_RECIPES, JSON.stringify(updated)) } catch {}
     setSyncStatus("syncing")
     try {
       const res = await fetch(RECIPES_API, {
@@ -95,16 +77,6 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
     } catch { setSyncStatus("error") }
   }, [])
 
-  const saveTags = (updated) => { setTags(updated); try { localStorage.setItem(LS_TAGS, JSON.stringify(updated)) } catch {} }
-  const handleTagsUpdate = (updated) => {
-    const removed = tags.filter(t => !updated.includes(t))
-    if (removed.length) { saveRecipes(recipes.map(r => ({ ...r, tags: r.tags.filter(t => !removed.includes(t)) }))); if (removed.includes(activeTag)) setActiveTag("ALL") }
-    saveTags(updated)
-  }
-  const toggleFav = (id) => {
-    const next = new Set(favs); next.has(id) ? next.delete(id) : next.add(id)
-    setFavs(next); try { localStorage.setItem(LS_FAVS, JSON.stringify([...next])) } catch {}
-  }
   const handleSave = (data) => {
     saveRecipes(editTarget ? recipes.map(r => r.id===editTarget.id ? {...data,id:r.id} : r) : [...recipes,{...data,id:nextId(recipes)}])
     setShowForm(false); setEditTarget(null)
@@ -113,15 +85,22 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
   const openNew  = () => { setEditTarget(null); setShowForm(true); setMobileMenuOpen(false) }
   const openEdit = (r) => { setDetail(null); setEditTarget(r); setShowForm(true) }
 
+  // Available tags are derived from the recipes themselves (owner-set content), not stored locally.
+  const allTags = [...new Set(recipes.flatMap(r => r.tags || []))]
+
   const filtered = recipes.filter(r => {
     const matchTag = activeTag==="ALL" || r.tags?.includes(activeTag)
-    const matchQ   = !searchQ || r.title.toLowerCase().includes(searchQ.toLowerCase()) || (r.desc||"").toLowerCase().includes(searchQ.toLowerCase())
+    const q = searchQ.toLowerCase()
+    const matchQ = !searchQ
+      || r.title.toLowerCase().includes(q)
+      || (r.desc||"").toLowerCase().includes(q)
+      || (r.tags||[]).some(t => t.toLowerCase().includes(q)) // search by tag
     return matchTag && matchQ
   })
   const featured = recipes.filter(r => r.featured && !searchQ && (activeTag==="ALL" || r.tags?.includes(activeTag)))
 
-  const syncColor = { saved:"#5EE05E", error:"#FF5555", syncing:"#F5E642", local:"#888" }[syncStatus] || "#444"
-  const syncLabel = { saved:"✔ SAVED", error:"✕ OFFLINE", syncing:"↑ SYNCING", local:"⚡ LOCAL", idle:"● LIVE" }[syncStatus]
+  const syncColor = { saved:"#5EE05E", error:"#FF5555", syncing:"#F5E642", idle:"#F5E642" }[syncStatus] || "#F5E642"
+  const syncLabel = { saved:"✔ SAVED", error:"✕ OFFLINE", syncing:"↑ SYNCING", idle:"● LIVE" }[syncStatus]
 
   // ── MOBILE LAYOUT ──────────────────────────────────────────────────────────
   if (isMobile) {
@@ -158,24 +137,14 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
           <div style={{ background:"#0D0D0D", borderBottom:"2px solid #1A1A1A", padding:"1rem 1.25rem", zIndex:19 }}>
             <div style={{ fontFamily:"'Bebas Neue',sans-serif", fontSize:11, letterSpacing:3, color:"#444", marginBottom:8 }}>FILTER BY TAG</div>
             <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:"1rem" }}>
-              {["ALL",...tags].map(t => (
+              {["ALL",...allTags].map(t => (
                 <div key={t} style={{ padding:"4px 12px", fontFamily:"'Bebas Neue',sans-serif", fontSize:12, letterSpacing:1.5, cursor:"pointer", border: activeTag===t ? "1.5px solid #F5E642" : "1.5px solid #333", background: activeTag===t ? "#F5E642" : "transparent", color: activeTag===t ? "#0A0A0A" : "#888", userSelect:"none" }}
                   onClick={() => { setActiveTag(t); setMobileMenuOpen(false) }}>{t}</div>
               ))}
             </div>
-            <div style={{ display:"flex", gap:8 }}>
-              <div style={{ padding:"4px 12px", fontFamily:"'Bebas Neue',sans-serif", fontSize:12, letterSpacing:1.5, cursor:"pointer", border:"1.5px dashed #333", color:"#555" }}
-                onClick={() => { setShowTM(true); setMobileMenuOpen(false) }}>+ MANAGE TAGS</div>
-            </div>
           </div>
         )}
 
-        {/* Mobile sync banner */}
-        {syncStatus === "local" && (
-          <div style={{ background:"#1A0A00", borderBottom:"1px solid #F5E642", padding:"5px 1.25rem", fontFamily:"'Bebas Neue',sans-serif", fontSize:11, letterSpacing:2, color:"#F5E642" }}>
-            ⚡ LOCAL MODE
-          </div>
-        )}
 
         {/* Mobile featured */}
         {featured.length > 0 && (
@@ -240,7 +209,6 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
               <div style={{ position:"absolute", top:12, left:12, background:"#0A0A0A", border:"1.5px solid #F5E642", width:36, height:36, display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", color:"#F5E642", zIndex:10 }} onClick={()=>setDetail(null)}>
                 <Icon name="arrow-left" style={{ fontSize:18 }}/>
               </div>
-              <div style={S.favBtn(favs.has(detail.id))} onClick={()=>toggleFav(detail.id)}><i className="ti ti-heart" style={{fontSize:18}}/></div>
               <FoodImage recipe={detail} iconSize={88}/>
               <div style={{ position:"absolute", bottom:0, left:0, background:"#FF2D78", fontFamily:"'Bebas Neue',sans-serif", fontSize:11, letterSpacing:2, color:"#F0EDE6", padding:"4px 12px" }}>{detail.tags?.[0]||"RECIPE"}</div>
             </div>
@@ -263,11 +231,10 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
         {/* Mobile form — full screen slide up */}
         {showForm && (
           <div style={{ position:"fixed", inset:0, background:"#0A0A0A", zIndex:200, overflowY:"auto", animation:"slideUp .22s ease" }}>
-            <RecipeForm initial={editTarget} tags={tags} onSave={handleSave} onClose={()=>{setShowForm(false);setEditTarget(null)}}/>
+            <RecipeForm initial={editTarget} tags={DEFAULT_TAGS} onSave={handleSave} onClose={()=>{setShowForm(false);setEditTarget(null)}}/>
           </div>
         )}
 
-        {showTM && <TagManager tags={tags} onUpdate={handleTagsUpdate} onClose={()=>setShowTM(false)}/>}
       </div>
     )
   }
@@ -294,24 +261,18 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
 
         <div style={S.sidebarSection}>FILTER BY TAG</div>
         <div style={S.sidebarTagList}>
-          {["ALL",...tags].map(t => (
+          {["ALL",...allTags].map(t => (
             <div key={t} style={S.sidebarTag(activeTag===t)} onClick={()=>setActiveTag(t)}
               onMouseEnter={e=>{ if(activeTag!==t) e.currentTarget.style.color="#F0EDE6" }}
               onMouseLeave={e=>{ if(activeTag!==t) e.currentTarget.style.color="#666" }}>
               <Icon name="tag" style={{fontSize:11,color:activeTag===t?"#F5E642":"#444"}}/>{t}
             </div>
           ))}
-          <div style={S.sidebarManageTag} onClick={()=>setShowTM(true)}
-            onMouseEnter={e=>e.currentTarget.style.color="#FF2D78"}
-            onMouseLeave={e=>e.currentTarget.style.color="#444"}>
-            <Icon name="settings" style={{fontSize:11,color:"inherit"}}/> MANAGE TAGS
-          </div>
         </div>
 
         <div style={S.sidebarSync}>
           <div style={{color:syncColor,fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:2}}>{syncLabel}</div>
-          {syncStatus==="local" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Offline — using local cache</div>}
-          {syncStatus==="error" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Saved locally</div>}
+          {syncStatus==="error" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Couldn’t reach the server</div>}
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:10,paddingTop:10,borderTop:"1px solid #1A1A1A"}}>
             {canEdit ? (
               <>
@@ -412,7 +373,7 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
       {detail && (
         <div style={S.detailBackdrop} onClick={e=>{if(e.target===e.currentTarget)setDetail(null)}}>
           <div style={S.detailPanel}>
-            <RecipeDetail recipe={detail} isFav={favs.has(detail.id)} onClose={()=>setDetail(null)} onFav={()=>toggleFav(detail.id)} onEdit={()=>openEdit(detail)} onDelete={handleDelete} canEdit={canEdit}/>
+            <RecipeDetail recipe={detail} onClose={()=>setDetail(null)} onEdit={()=>openEdit(detail)} onDelete={handleDelete} canEdit={canEdit}/>
           </div>
         </div>
       )}
@@ -421,12 +382,11 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
       {showForm && canEdit && (
         <div style={S.formBackdrop} onClick={e=>{if(e.target===e.currentTarget){setShowForm(false);setEditTarget(null)}}}>
           <div style={S.formPanel}>
-            <RecipeForm initial={editTarget} tags={tags} onSave={handleSave} onClose={()=>{setShowForm(false);setEditTarget(null)}}/>
+            <RecipeForm initial={editTarget} tags={DEFAULT_TAGS} onSave={handleSave} onClose={()=>{setShowForm(false);setEditTarget(null)}}/>
           </div>
         </div>
       )}
 
-      {showTM && <TagManager tags={tags} onUpdate={handleTagsUpdate} onClose={()=>setShowTM(false)}/>}
     </div>
   )
 }
