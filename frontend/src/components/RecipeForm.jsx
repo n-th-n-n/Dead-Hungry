@@ -3,14 +3,38 @@ import { S } from "../styles.js"
 import IconPicker from "./IconPicker.jsx"
 
 export default function RecipeForm({ initial, tags, onSave, onClose }) {
-  const blank = { icon:"ti-bowl", title:"", desc:"", tags:[], ingredients:[["",""],["",""]], steps:["",""] }
+  const blank = { icon:"ti-bowl", title:"", desc:"", tags:[], ingredients:[["",""],["",""]], steps:["",""], image:"" }
   const [form, setForm] = useState(initial ? {
     ...initial, tags:[...(initial.tags||[])],
     ingredients:(initial.ingredients||[]).map(x=>[...x]),
     steps:[...(initial.steps||[])],
   } : blank)
+  const [uploading, setUploading] = useState(false)
+  const [upErr, setUpErr]         = useState("")
 
   const set = (k,v) => setForm(f=>({...f,[k]:v}))
+
+  const onPhoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = "" // let the same file be picked again later
+    if (!file) return
+    setUpErr(""); setUploading(true)
+    try {
+      const res = await fetch("/api/upload", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": file.type },
+        body: file,
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || "Upload failed")
+      set("image", data.url)
+    } catch (err) {
+      setUpErr(err.message || "Upload failed")
+    } finally {
+      setUploading(false)
+    }
+  }
   const setIng = (i,j,v) => { const ing=form.ingredients.map(x=>[...x]); ing[i][j]=v; set("ingredients",ing) }
   const addIng  = () => set("ingredients",[...form.ingredients,["",""]])
   const rmIng   = (i) => set("ingredients",form.ingredients.filter((_,j)=>j!==i))
@@ -51,6 +75,22 @@ export default function RecipeForm({ initial, tags, onSave, onClose }) {
       <div style={S.formBody}>
         <div style={S.lbl}>ICON</div>
         <IconPicker value={form.icon} onChange={v=>set("icon",v)}/>
+
+        <div style={S.lbl}>PHOTO <span style={{color:"#444",fontSize:10,letterSpacing:1}}>OPTIONAL — FALLS BACK TO THE ICON</span></div>
+        {form.image ? (
+          <div style={{position:"relative", marginBottom:6}}>
+            <img src={form.image} alt="" style={{width:"100%", maxHeight:220, objectFit:"cover", border:"1.5px solid #222", display:"block"}}/>
+            <button
+              style={{position:"absolute", top:8, right:8, background:"#0A0A0A", border:"1.5px solid #FF2D78", color:"#FF2D78", fontFamily:"'Bebas Neue',sans-serif", fontSize:12, letterSpacing:1.5, padding:"4px 10px", cursor:"pointer"}}
+              onClick={()=>set("image","")}>✕ REMOVE</button>
+          </div>
+        ) : (
+          <label style={{display:"flex", alignItems:"center", justifyContent:"center", gap:8, border:"1.5px dashed #333", color: uploading ? "#F5E642" : "#666", fontFamily:"'Bebas Neue',sans-serif", fontSize:14, letterSpacing:1.5, padding:"18px", cursor: uploading ? "default" : "pointer"}}>
+            <i className="ti ti-camera" style={{fontSize:18}}/>{uploading ? "UPLOADING..." : "ADD / TAKE A PHOTO"}
+            <input type="file" accept="image/*" capture="environment" disabled={uploading} onChange={onPhoto} style={{display:"none"}}/>
+          </label>
+        )}
+        {upErr && <div style={{color:"#FF5555", fontFamily:"'Bebas Neue',sans-serif", fontSize:12, letterSpacing:1.5, marginTop:6}}>✕ {upErr.toUpperCase()}</div>}
 
         <div style={S.lbl}>RECIPE NAME *</div>
         <input style={S.inp} value={form.title} onChange={e=>set("title",e.target.value)} placeholder="CALL IT SOMETHING LOUD..."

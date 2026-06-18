@@ -2,20 +2,12 @@ import { S } from "../styles.js"
 import FoodImage from "./FoodImage.jsx"
 import { getBg } from "../constants.js"
 
-export default function RecipeDetail({ recipe: r, isFav, onClose, onFav, onEdit, onDelete, canEdit = true }) {
+export default function RecipeDetail({ recipe: r, onClose, onEdit, onDelete, canEdit = true }) {
   return (
     <>
       {/* Hero */}
       <div style={{ ...S.detailHero, background: getBg(r.id) }}>
         <div style={S.hatch}/>
-        <div
-          style={S.favBtn(isFav)}
-          onClick={onFav}
-          onMouseEnter={e => e.currentTarget.style.borderColor="#FF2D78"}
-          onMouseLeave={e => e.currentTarget.style.borderColor = isFav ? "#FF2D78" : "#333"}
-        >
-          <i className="ti ti-heart" style={{fontSize:18}}/>
-        </div>
         <div
           style={S.panelClose}
           onClick={onClose}

@@ -7,3 +7,13 @@ pages_build_output_dir = "dist"
 binding = "DB"
 database_name = "forge-db"
 database_id = "d6d15f18-41d3-44dc-b124-ef837dfdcaf4"
+
+# Recipe photos uploaded by the owner.
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "dead-hungry-images"
+
+[vars]
+# Public base URL the bucket is served from (connect this domain to the bucket in the
+# Cloudflare dashboard: R2 -> dead-hungry-images -> Settings -> Public access -> Connect Domain).
+IMAGES_BASE_URL = "https://img.dead-hungry.nathansachs.dev"
