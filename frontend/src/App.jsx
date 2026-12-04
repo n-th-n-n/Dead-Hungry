@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { getBg, nextId, DEFAULT_TAGS } from "./constants.js"
 import { S } from "./styles.js"
 import RecipeDetail from "./components/RecipeDetail.jsx"
@@ -7,6 +7,8 @@ import FoodImage from "./components/FoodImage.jsx"
 import Login from "./components/Login.jsx"
 
 const RECIPES_API = "/api/recipes" // Cloudflare Pages Function backed by D1 (forge-db)
+// The list's version as loaded; a save sends it back so it can't overwrite newer changes.
+const VERSION_HEADER = "X-Recipes-Version"
 
 function Icon({ name, style }) {
   return <i className={`ti ti-${name}`} style={{ fontSize:18, ...style }} aria-hidden="true" />
@@ -28,8 +30,13 @@ if (!document.getElementById("dh-anim")) {
   document.head.appendChild(el)
 }
 
-function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
+function Cookbook({ user, canEdit: loggedIn, onLogout, onLoginClick }) {
   const [recipes, setRecipes]       = useState([])
+  // Editing stays off until the list has loaded: every save replaces the whole cookbook,
+  // so saving on top of a list that never arrived would wipe it.
+  const [loaded, setLoaded]         = useState(false)
+  const versionRef                  = useRef(null)
+  const canEdit                     = loggedIn && loaded
   const [activeTag, setActiveTag]   = useState("ALL")
   const [searchQ, setSearchQ]       = useState("")
   const [detail, setDetail]         = useState(null)
@@ -51,31 +58,46 @@ function Cookbook({ user, canEdit, onLogout, onLoginClick }) {
     return () => window.removeEventListener("resize", update)
   }, [])
 
-  useEffect(() => {
+  const loadRecipes = useCallback(() => {
     setSyncStatus("syncing")
-    fetch(RECIPES_API, { credentials: "same-origin" })
-      .then(r => { if (!r.ok) throw new Error(r.status); return r.json() })
-      .then(data => {
-        setRecipes(Array.isArray(data) ? data : [])
+    return fetch(RECIPES_API, { credentials: "same-origin", cache: "no-store" })
+      .then(async r => {
+        if (!r.ok) throw new Error(r.status)
+        const data = await r.json()
+        const version = r.headers.get(VERSION_HEADER)
+        if (!Array.isArray(data) || !version) throw new Error("unexpected response")
+        versionRef.current = version
+        setRecipes(data)
+        setLoaded(true)
         setSyncStatus("idle")
       })
-      .catch(() => setSyncStatus("error"))
+      .catch(() => { versionRef.current = null; setLoaded(false); setSyncStatus("error") })
   }, [])
 
+  useEffect(() => { loadRecipes() }, [loadRecipes])
+
   const saveRecipes = useCallback(async (updated) => {
+    if (!versionRef.current) return // never save over a list that didn't load
     setRecipes(updated)
     setSyncStatus("syncing")
     try {
       const res = await fetch(RECIPES_API, {
         method: "POST",
         credentials: "same-origin", // send the dh_session cookie so the write is authorized
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", [VERSION_HEADER]: versionRef.current },
         body: JSON.stringify(updated),
       })
+      if (res.status === 409) {
+        // Saved from another tab or device since this page loaded: don't overwrite it.
+        window.alert("Not saved: the cookbook changed somewhere else since this page loaded it. Loading the latest version now; make your change again.")
+        await loadRecipes()
+        return
+      }
       if (!res.ok) throw new Error(res.status)
+      versionRef.current = res.headers.get(VERSION_HEADER) || versionRef.current
       setSyncStatus("saved"); setTimeout(() => setSyncStatus("idle"), 2000)
     } catch { setSyncStatus("error") }
-  }, [])
+  }, [loadRecipes])
 
   const handleSave = (data) => {
     saveRecipes(editTarget ? recipes.map(r => r.id===editTarget.id ? {...data,id:r.id} : r) : [...recipes,{...data,id:nextId(recipes)}])
