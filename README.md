@@ -1,193 +1,80 @@
-# ☠️ DEAD/HUNGRY — A Punk Rock Cookbook
+# ☠️ DEAD/HUNGRY: A Punk Rock Cookbook
 
-A personal recipe zine app. Dark, fast, zero fluff.  
-Built with React + Vite on the frontend and AWS Lambda + S3 on the backend.  
-No database. No login. Just your recipes, stored as JSON in S3.
+A personal recipe zine. Anyone can read the cookbook; only the owner, logged in, can add,
+edit or delete recipes.
 
----
+Live at **https://dead-hungry.nathansachs.dev** (also `dead-hungry.pages.dev`).
 
-## Project Structure
-
-```
-dead-hungry/
-├── frontend/          # React + Vite app
-│   ├── src/
-│   │   ├── App.jsx               # Main app
-│   │   ├── constants.js          # Icons, tags, seed data
-│   │   ├── styles.js             # All inline styles
-│   │   └── components/
-│   │       ├── RecipeForm.jsx    # Create / edit form
-│   │       ├── RecipeDetail.jsx  # Recipe detail view
-│   │       ├── IconPicker.jsx    # Searchable icon browser
-│   │       └── TagManager.jsx    # Add / remove tags
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── .env.example
-│   └── package.json
-│
-└── api/               # Serverless Framework backend
-    ├── handler.js     # Lambda: GET + POST /recipes
-    ├── serverless.yml # Infrastructure as code
-    └── package.json
-```
-
----
-
-## Quick Start (Local — No AWS Needed)
-
-The app works fully offline using `localStorage` until you connect S3.
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open http://localhost:5173 — you'll see the yellow ⚡ LOCAL MODE banner.  
-Everything works: create recipes, add tags, browse icons, save favourites.
-
----
-
-## Connecting to S3 (Persistent Storage)
-
-### Step 1 — Prerequisites
-
-- Node.js 18+
-- An AWS account
-- AWS CLI installed and configured:
-
-```bash
-aws configure
-# Enter your AWS Access Key ID, Secret, and preferred region
-```
-
-### Step 2 — Deploy the API
-
-```bash
-cd api
-npm install
-npm run deploy
-```
-
-Serverless will create:
-- Two Lambda functions (`GET /recipes` and `POST /recipes`)
-- An API Gateway HTTP endpoint
-- An S3 bucket named `dead-hungry-recipes-dev`
-
-At the end you'll see output like:
-
-```
-✔ Service deployed to stack dead-hungry-api-dev
-
-endpoints:
-  GET  - https://abc123xyz.execute-api.us-east-1.amazonaws.com/recipes
-  POST - https://abc123xyz.execute-api.us-east-1.amazonaws.com/recipes
-```
-
-Copy that base URL: `https://abc123xyz.execute-api.us-east-1.amazonaws.com`
-
-### Step 3 — Wire up the frontend
-
-```bash
-cd ../frontend
-cp .env.example .env
-```
-
-Edit `.env`:
-
-```
-VITE_API_URL=https://abc123xyz.execute-api.us-east-1.amazonaws.com
-```
-
-Restart the dev server:
-
-```bash
-npm run dev
-```
-
-The yellow banner disappears. Every recipe save now syncs to S3. ✔
-
----
-
-## Deploying to Production
-
-### API (separate prod stack)
-
-```bash
-cd api
-npm run deploy:prod
-# Creates dead-hungry-recipes-prod bucket, separate stack
-```
-
-### Frontend
-
-Build the static site:
-
-```bash
-cd frontend
-npm run build
-# Output in frontend/dist/
-```
-
-Host `dist/` anywhere static files are served:
-- **Netlify**: drag and drop the `dist/` folder at netlify.com
-- **Vercel**: `npx vercel` from the `frontend/` directory
-- **S3 + CloudFront**: upload `dist/` to a public S3 bucket with static hosting enabled
-
-For Netlify/Vercel, set the environment variable `VITE_API_URL` in their dashboard.
-
----
-
-## How Storage Works
-
-```
-Browser  ──→  GET /recipes   ──→  Lambda reads  recipes.json  ──→  S3
-Browser  ──→  POST /recipes  ──→  Lambda writes recipes.json  ──→  S3
-```
-
-The entire cookbook is one JSON file in S3.  
-The frontend sends the full array on every save — no incremental patches, no conflicts.  
-Favourites and tags live in `localStorage` (device-local, no need to sync).
-
-**Cost for personal use:** effectively $0/month.  
-Lambda free tier: 1M requests/month. S3: fractions of a cent for a small JSON file.
-
----
-
-## Features
-
-- **Multi-tag system** — apply as many tags as you want per recipe; create and delete custom tags
-- **Searchable icon browser** — 200+ Tabler icons across 6 categories, searchable by name
-- **Persistent storage** — S3 via Lambda, with localStorage fallback
-- **Sync status bar** — shows SAVING / SAVED / ERROR / LOCAL MODE
-- **My Recipes tab** — view, edit, and delete your personal recipes
-- **Saved / Favourites** — heart any recipe to save it locally
-- **Offline-first** — every save writes to localStorage too, so you never lose data
-
----
-
-## Tearing Down AWS Resources
-
-```bash
-cd api
-npm run remove
-```
-
-This removes the Lambda functions and API Gateway.  
-**The S3 bucket is retained** to protect your data.  
-Delete it manually in the AWS console if you want it gone entirely.
-
----
-
-## Tech Stack
+## How it's built
 
 | Layer | Tech |
 |---|---|
-| Frontend | React 18, Vite 5 |
-| Styling | Inline JS styles (no CSS files) |
-| Icons | Tabler Icons (webfont) |
-| Fonts | Bebas Neue, Special Elite, Barlow Condensed |
-| Backend | AWS Lambda (Node 20) |
-| Storage | AWS S3 (single JSON file) |
-| Infrastructure | Serverless Framework v3 |
-| Local fallback | localStorage |
+| Frontend | React 18 + Vite, inline JS styles, Bebas Neue / Special Elite / Barlow Condensed |
+| Icons | Iconify (searched and drawn through `api.iconify.design`) |
+| API | Cloudflare Pages Functions (`frontend/functions/`) |
+| Recipes + logins | Cloudflare D1, the shared `forge-db` database (`recipes` and `users` tables) |
+| Photos | Cloudflare R2 bucket `dead-hungry-images`, served from `img.dead-hungry.nathansachs.dev` |
+| Auth | `auth-core` (git submodule): PBKDF2 passwords and HS256 session tokens, shared with forge |
+
+`forge-db` is shared with the owner's other apps (forge, slowsta, and Deadair's logins). Its
+schema and migrations live in the separate `nathansachs-db` repo, not here, and users are
+created there too. One account logs into every app.
+
+```
+frontend/
+├── src/                    React app (App.jsx, components/, constants.js, styles.js)
+├── functions/api/
+│   ├── recipes.ts          GET (public) / POST (owner) the whole recipe list
+│   ├── upload.ts           POST a photo to R2 (owner)
+│   └── auth/               login, logout, me
+├── lib/auth.ts             cookie helpers over auth-core
+├── vendor/auth-core/       submodule: github.com/n-th-n-n/auth-core
+└── wrangler.toml           Pages project "dead-hungry" and its D1 / R2 bindings
+```
+
+## How saving works
+
+The cookbook is saved as a whole: every save sends the full list, and the server replaces the
+`recipes` table in one transaction. To make that safe:
+
+- `GET /api/recipes` returns the list and its current version in the `X-Recipes-Version` header.
+- `POST /api/recipes` must send that version back. If the cookbook changed since the page
+  loaded it (another tab or device saved), the save is refused with `409` and the page reloads
+  the latest list instead of overwriting it.
+- Saves without a version, with an empty list, or with a recipe missing a unique numeric `id`
+  are refused.
+- The page keeps editing switched off until the list has loaded, so a failed load can't lead
+  to a save that wipes the cookbook.
+
+## Running it locally
+
+Needs Node 22+. Clone with the submodule: `git clone --recurse-submodules …`.
+
+```bash
+cd frontend
+npm install
+npm run dev        # UI only, at http://localhost:5173 (the /api routes won't answer)
+```
+
+To run the API too, use wrangler's local mode, which gives the functions a local, empty D1 and
+R2 (never the production ones):
+
+1. Create the local tables from the `nathansachs-db` migrations:
+   ```bash
+   npx wrangler d1 execute forge-db --local --file=../../nathansachs-db/migrations/0001_users.sql
+   npx wrangler d1 execute forge-db --local --file=../../nathansachs-db/migrations/0002_recipes.sql
+   ```
+2. Copy `.dev.vars.example` to `.dev.vars` and set `JWT_SECRET` to any long random string.
+3. `npm run dev:cf` builds the app and serves it with the functions at http://localhost:8788.
+
+Local state lives in `frontend/.wrangler/` (gitignored); delete it to start over.
+
+## Deploying
+
+```bash
+cd frontend
+npm run deploy     # builds, then wrangler pages deploy to the "dead-hungry" project
+```
+
+This uploads the build straight from your machine, so deploy from an up-to-date `main`. Production needs the `JWT_SECRET` secret set on the Pages project
+(the same value as forge's), and the R2 bucket connected to its `img.` domain.
