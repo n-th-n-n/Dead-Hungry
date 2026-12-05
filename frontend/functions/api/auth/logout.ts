@@ -1,8 +1,5 @@
-import { clearCookieHeader, isSecureRequest } from "../../../lib/auth";
+import { auth } from "../../../lib/auth";
 
-export const onRequestPost: PagesFunction = async ({ request }) => {
-  return Response.json(
-    { ok: true },
-    { headers: { "Set-Cookie": clearCookieHeader(isSecureRequest(request)) } }
-  );
-};
+interface Env { JWT_SECRET: string }
+
+export const onRequestPost: PagesFunction<Env> = ({ request, env }) => auth(env).logout(request);
