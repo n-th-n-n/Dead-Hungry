@@ -17,7 +17,7 @@ Live at **https://dead-hungry.nathansachs.dev** (also `dead-hungry.pages.dev`).
 | Auth | `auth-core` (git submodule): PBKDF2 passwords and HS256 session tokens, shared with forge |
 
 `forge-db` is shared with the owner's other apps (forge, slowsta, and Deadair's logins). Its
-schema and migrations live in the separate `nathansachs-db` repo, not here, and users are
+schema and migrations live in the separate `deadair-platform` repo (`db/`), not here, and users are
 created there too. One account logs into every app.
 
 ```
@@ -59,10 +59,10 @@ npm run dev        # UI only, at http://localhost:5173 (the /api routes won't an
 To run the API too, use wrangler's local mode, which gives the functions a local, empty D1 and
 R2 (never the production ones):
 
-1. Create the local tables from the `nathansachs-db` migrations:
+1. Create the local tables from the `deadair-platform` migrations:
    ```bash
-   npx wrangler d1 execute forge-db --local --file=../../nathansachs-db/migrations/0001_users.sql
-   npx wrangler d1 execute forge-db --local --file=../../nathansachs-db/migrations/0002_recipes.sql
+   npx wrangler d1 execute forge-db --local --file=../../deadair-platform/db/migrations/0001_users.sql
+   npx wrangler d1 execute forge-db --local --file=../../deadair-platform/db/migrations/0002_recipes.sql
    ```
 2. Copy `.dev.vars.example` to `.dev.vars` and set `JWT_SECRET` to any long random string.
 3. `npm run dev:cf` builds the app and serves it with the functions at http://localhost:8788.
