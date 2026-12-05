@@ -8,7 +8,7 @@
     "dev:cf": "npm run build && wrangler pages dev",
     "build": "node node_modules/vite/bin/vite.js build",
     "preview": "node node_modules/vite/bin/vite.js preview",
-    "deploy": "npm run build && wrangler pages deploy --commit-dirty=true"
+    "deploy": "npm run build && wrangler pages deploy --commit-dirty=true --branch=main"
   },
   "dependencies": {
     "react": "^18.3.0",
