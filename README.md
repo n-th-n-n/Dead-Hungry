@@ -76,5 +76,6 @@ cd frontend
 npm run deploy     # builds, then wrangler pages deploy to the "dead-hungry" project
 ```
 
-This uploads the build straight from your machine, so deploy from an up-to-date `main`. Production needs the `JWT_SECRET` secret set on the Pages project
+This uploads the build straight from your machine, always to production (`--branch=main`), whatever
+branch is checked out. So deploy from an up-to-date `main`. Production needs the `JWT_SECRET` secret set on the Pages project
 (the same value as forge's), and the R2 bucket connected to its `img.` domain.
