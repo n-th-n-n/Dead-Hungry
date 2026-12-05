@@ -2,7 +2,7 @@
 // Send the raw image file as the request body with its Content-Type header.
 // Returns { url } pointing at the public bucket domain (IMAGES_BASE_URL).
 
-import { verifySession, readCookie, SESSION_COOKIE } from "../../lib/auth";
+import { auth } from "../../lib/auth";
 
 interface Env {
   IMAGES: R2Bucket;
@@ -20,10 +20,8 @@ const EXT: Record<string, string> = {
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // Auth: only a logged-in owner can upload.
-  const token = readCookie(request, SESSION_COOKIE);
-  const session = token ? await verifySession(token, env.JWT_SECRET) : null;
-  if (!session) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await auth(env).session(request))) {
+    return auth(env).unauthorized();
   }
 
   const contentType = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();

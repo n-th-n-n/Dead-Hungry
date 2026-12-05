@@ -27,7 +27,7 @@ frontend/
 │   ├── recipes.ts          GET (public) / POST (owner) the whole recipe list
 │   ├── upload.ts           POST a photo to R2 (owner)
 │   └── auth/               login, logout, me
-├── lib/auth.ts             cookie helpers over auth-core
+├── lib/auth.ts             auth-core's login routes with the dh_session cookie
 ├── vendor/auth-core/       submodule: github.com/n-th-n-n/auth-core
 └── wrangler.toml           Pages project "dead-hungry" and its D1 / R2 bindings
 ```

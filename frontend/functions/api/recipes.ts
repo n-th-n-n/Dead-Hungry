@@ -9,7 +9,7 @@
 // A save with no version, an empty list or any malformed recipe is refused too, so a page
 // that failed to load can never wipe the cookbook.
 
-import { verifySession, readCookie, SESSION_COOKIE } from "../../lib/auth";
+import { auth } from "../../lib/auth";
 
 interface Env {
   DB: D1Database;
@@ -42,10 +42,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  const token = readCookie(request, SESSION_COOKIE);
-  const session = token ? await verifySession(token, env.JWT_SECRET) : null;
-  if (!session) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await auth(env).session(request))) {
+    return auth(env).unauthorized();
   }
 
   const loadedVersion = request.headers.get(VERSION_HEADER);
