@@ -3,7 +3,7 @@ import { S } from "../styles.js"
 import IconPicker from "./IconPicker.jsx"
 
 export default function RecipeForm({ initial, tags, onSave, onClose }) {
-  const blank = { icon:"ti-bowl", title:"", desc:"", tags:[], ingredients:[["",""],["",""]], steps:["",""], image:"" }
+  const blank = { icon:"tabler:bowl", title:"", desc:"", tags:[], ingredients:[["",""],["",""]], steps:["",""], image:"" }
   const [form, setForm] = useState(initial ? {
     ...initial, tags:[...(initial.tags||[])],
     ingredients:(initial.ingredients||[]).map(x=>[...x]),

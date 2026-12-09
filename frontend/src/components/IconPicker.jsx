@@ -14,20 +14,19 @@ const DEFAULT_SEARCHES = [
   { label: "Fire", query: "fire" },
 ]
 
-// Render an Iconify icon as an inline SVG via their API
-function IconifyIcon({ icon, size = 24, color = "currentColor", style = {} }) {
-  const [svg, setSvg] = useState(null)
-  useEffect(() => {
-    if (!icon) return
-    const [prefix, name] = icon.includes(":") ? icon.split(":") : ["tabler", icon]
-    fetch(`${ICONIFY_API}/${prefix}/${name}.svg?color=${encodeURIComponent(color)}&width=${size}&height=${size}`)
-      .then(r => r.text())
-      .then(setSvg)
-      .catch(() => setSvg(null))
-  }, [icon, size, color])
-
-  if (!svg) return <span style={{ width: size, height: size, display: "inline-block" }} />
-  return <span style={{ display: "inline-flex", alignItems: "center", ...style }} dangerouslySetInnerHTML={{ __html: svg }} />
+// Render an Iconify icon from their API as an <img>, so the SVG can never run script in this
+// page. Iconify bakes `color` into the SVG it serves, so it needs a real color, not currentColor.
+function IconifyIcon({ icon, size = 24, color = "#F0EDE6", style = {} }) {
+  const [failedSrc, setFailedSrc] = useState(null)
+  const blank = <span style={{ width: size, height: size, display: "inline-block" }} />
+  if (!icon) return blank
+  // Bare names are legacy Tabler webfont classes ("ti-bowl"); Iconify's tabler set calls it "bowl".
+  const [prefix, name] = icon.includes(":") ? icon.split(":") : ["tabler", icon.replace(/^ti-/, "")]
+  const src = `${ICONIFY_API}/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg`
+    + `?color=${encodeURIComponent(color)}&width=${size}&height=${size}`
+  if (src === failedSrc) return blank // unknown icon (404): show nothing rather than a broken image
+  return <img src={src} width={size} height={size} alt="" onError={() => setFailedSrc(src)}
+    style={{ display: "inline-block", ...style }} />
 }
 
 export { IconifyIcon }
@@ -49,19 +48,26 @@ export default function IconPicker({ value, onChange }) {
     return () => document.removeEventListener("mousedown", handler)
   }, [open])
 
-  const search = useCallback(async (q) => {
-    if (!q.trim()) return
+  // Only the newest request may set the results, so a slow older one can't overwrite them.
+  const requestRef = useRef(0)
+  const fetchIcons = useCallback(async (url) => {
+    const id = ++requestRef.current
     setLoading(true)
     try {
-      const res = await fetch(`${ICONIFY_API}/search?query=${encodeURIComponent(q)}&limit=64&prefixes=tabler,ph,mdi,lucide,bi,ri`)
+      const res = await fetch(url)
       const data = await res.json()
-      setResults(data.icons || [])
+      if (id === requestRef.current) setResults(data.icons || [])
     } catch {
-      setResults([])
+      if (id === requestRef.current) setResults([])
     } finally {
-      setLoading(false)
+      if (id === requestRef.current) setLoading(false)
     }
   }, [])
+
+  const search = useCallback((q) => {
+    if (!q.trim()) return
+    fetchIcons(`${ICONIFY_API}/search?query=${encodeURIComponent(q)}&limit=64&prefixes=tabler,ph,mdi,lucide,bi,ri`)
+  }, [fetchIcons])
 
   // Debounced search on query change
   useEffect(() => {
@@ -72,19 +78,10 @@ export default function IconPicker({ value, onChange }) {
   }, [query, search])
 
   // Load preset on open
-  const loadPreset = async (preset) => {
+  const loadPreset = (preset) => {
     setActivePreset(preset.label)
     setQuery("")
-    setLoading(true)
-    try {
-      const res = await fetch(`${ICONIFY_API}/search?query=${encodeURIComponent(preset.query)}&limit=64&prefixes=tabler,ph,mdi`)
-      const data = await res.json()
-      setResults(data.icons || [])
-    } catch {
-      setResults([])
-    } finally {
-      setLoading(false)
-    }
+    fetchIcons(`${ICONIFY_API}/search?query=${encodeURIComponent(preset.query)}&limit=64&prefixes=tabler,ph,mdi`)
   }
 
   const handleOpen = () => {
@@ -120,7 +117,11 @@ export default function IconPicker({ value, onChange }) {
               style={S.iconSearchInp}
               placeholder="Search 200,000+ icons..."
               value={query}
-              onChange={e => setQuery(e.target.value)}
+              onChange={e => {
+                setQuery(e.target.value)
+                // Cleared by hand: go back to the preset the label shows, not the last search.
+                if (!e.target.value.trim()) loadPreset(DEFAULT_SEARCHES.find(p => p.label === activePreset) || DEFAULT_SEARCHES[0])
+              }}
               autoFocus
             />
             {query && <span style={{ cursor: "pointer", color: "#888", fontSize: 13 }} onClick={() => { setQuery(""); loadPreset(DEFAULT_SEARCHES[0]) }}>✕</span>}
