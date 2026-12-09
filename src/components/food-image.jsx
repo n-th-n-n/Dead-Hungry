@@ -1,4 +1,4 @@
-import { IconifyIcon } from "./IconPicker.jsx"
+import { IconifyIcon } from "./icon-picker.jsx"
 
 // Shows the recipe's own uploaded photo if it has one; otherwise the icon (the default).
 // No stock/auto-fetched imagery — every image here is something the user added.

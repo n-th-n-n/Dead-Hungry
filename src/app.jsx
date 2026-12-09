@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { getBg, nextId, DEFAULT_TAGS } from "./constants.js"
 import { S } from "./styles.js"
-import RecipeDetail from "./components/RecipeDetail.jsx"
-import RecipeForm from "./components/RecipeForm.jsx"
-import FoodImage from "./components/FoodImage.jsx"
-import Login from "./components/Login.jsx"
+import RecipeDetail from "./components/recipe-detail.jsx"
+import RecipeForm from "./components/recipe-form.jsx"
+import FoodImage from "./components/food-image.jsx"
+import Login from "./components/login.jsx"
 
 const RECIPES_API = "/api/recipes" // Cloudflare Pages Function backed by D1 (forge-db)
 // The list's version as loaded; a save sends it back so it can't overwrite newer changes.

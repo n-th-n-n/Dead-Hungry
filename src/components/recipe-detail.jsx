@@ -1,5 +1,5 @@
 import { S } from "../styles.js"
-import FoodImage from "./FoodImage.jsx"
+import FoodImage from "./food-image.jsx"
 import { getBg } from "../constants.js"
 
 export default function RecipeDetail({ recipe: r, onClose, onEdit, onDelete, canEdit = true }) {

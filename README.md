@@ -11,7 +11,7 @@ Live at **https://dead-hungry.nathansachs.dev** (also `dead-hungry.pages.dev`).
 |---|---|
 | Frontend | React 18 + Vite, inline JS styles, Bebas Neue / Special Elite / Barlow Condensed |
 | Icons | Iconify (searched and drawn through `api.iconify.design`) |
-| API | Cloudflare Pages Functions (`frontend/functions/`) |
+| API | Cloudflare Pages Functions (`functions/`) |
 | Recipes + logins | Cloudflare D1, the shared `forge-db` database (`recipes` and `users` tables) |
 | Photos | Cloudflare R2 bucket `dead-hungry-images`, served from `img.dead-hungry.nathansachs.dev` |
 | Auth | `auth-core` (git submodule): PBKDF2 passwords and HS256 session tokens, shared with forge |
@@ -21,9 +21,9 @@ schema and migrations live in the separate `deadair-platform` repo (`db/`), not 
 created there too. One account logs into every app.
 
 ```
-frontend/
-├── src/                    React app (App.jsx, components/, constants.js, styles.js)
-├── functions/api/
+Dead-Hungry/
+├── src/                    React app (app.jsx, components/, constants.js, styles.js)
+├── functions/api/          Pages Functions: Cloudflare routes /api/* from this folder
 │   ├── recipes.ts          GET (public) / POST (owner) the whole recipe list
 │   ├── upload.ts           POST a photo to R2 (owner)
 │   └── auth/               login, logout, me
@@ -51,7 +51,6 @@ The cookbook is saved as a whole: every save sends the full list, and the server
 Needs Node 22+. Clone with the submodule: `git clone --recurse-submodules …`.
 
 ```bash
-cd frontend
 npm install
 npm run dev        # UI only, at http://localhost:5173 (the /api routes won't answer)
 ```
@@ -61,18 +60,17 @@ R2 (never the production ones):
 
 1. Create the local tables from the `deadair-platform` migrations:
    ```bash
-   npx wrangler d1 execute forge-db --local --file=../../deadair-platform/db/migrations/0001_users.sql
-   npx wrangler d1 execute forge-db --local --file=../../deadair-platform/db/migrations/0002_recipes.sql
+   npx wrangler d1 execute forge-db --local --file=../deadair-platform/db/migrations/0001_users.sql
+   npx wrangler d1 execute forge-db --local --file=../deadair-platform/db/migrations/0002_recipes.sql
    ```
 2. Copy `.dev.vars.example` to `.dev.vars` and set `JWT_SECRET` to any long random string.
 3. `npm run dev:cf` builds the app and serves it with the functions at http://localhost:8788.
 
-Local state lives in `frontend/.wrangler/` (gitignored); delete it to start over.
+Local state lives in `.wrangler/` (gitignored); delete it to start over.
 
 ## Deploying
 
 ```bash
-cd frontend
 npm run deploy     # builds, then wrangler pages deploy to the "dead-hungry" project
 ```
 
