@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from "react"
 import { getBg, nextId, DEFAULT_TAGS } from "./constants.js"
 import { S } from "./styles.js"
-import RecipeDetail from "./components/RecipeDetail.jsx"
-import RecipeForm from "./components/RecipeForm.jsx"
-import FoodImage from "./components/FoodImage.jsx"
-import Login from "./components/Login.jsx"
+import RecipeDetail from "./components/recipe-detail.jsx"
+import RecipeForm from "./components/recipe-form.jsx"
+import FoodImage from "./components/food-image.jsx"
+import Login from "./components/login.jsx"
 
 const RECIPES_API = "/api/recipes" // Cloudflare Pages Function backed by D1 (forge-db)
 // The list's version as loaded; a save sends it back so it can't overwrite newer changes.
@@ -30,7 +30,7 @@ if (!document.getElementById("dh-anim")) {
   document.head.appendChild(el)
 }
 
-function Cookbook({ user, canEdit: loggedIn, onLogout, onLoginClick }) {
+function Cookbook({ user, canEdit: loggedIn, onLogout, onLoginClick, onSessionExpired }) {
   const [recipes, setRecipes]       = useState([])
   // Editing stays off until the list has loaded: every save replaces the whole cookbook,
   // so saving on top of a list that never arrived would wipe it.
@@ -76,34 +76,74 @@ function Cookbook({ user, canEdit: loggedIn, onLogout, onLoginClick }) {
 
   useEffect(() => { loadRecipes() }, [loadRecipes])
 
-  const saveRecipes = useCallback(async (updated) => {
+  // Saves go out one at a time. Each save is the whole list, so while one is in flight only
+  // the newest list waiting matters; it is sent with the version the previous save returned,
+  // instead of the stale one (which would 409 against this tab's own save).
+  const pendingRef  = useRef(null)  // newest list not yet sent
+  const inFlightRef = useRef(false)
+
+  const flushSaves = useCallback(async () => {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
+    try {
+      while (pendingRef.current && versionRef.current) {
+        const list = pendingRef.current
+        pendingRef.current = null
+        setSyncStatus("syncing")
+        let res
+        try {
+          res = await fetch(RECIPES_API, {
+            method: "POST",
+            credentials: "same-origin", // send the dh_session cookie so the write is authorized
+            headers: { "Content-Type": "application/json", [VERSION_HEADER]: versionRef.current },
+            body: JSON.stringify(list),
+          })
+        } catch { setSyncStatus("error"); return }
+        if (res.status === 409) {
+          // Saved from another tab or device since this page loaded: don't overwrite it, and
+          // drop anything queued behind it, which was built on the same stale list.
+          pendingRef.current = null
+          window.alert("Not saved: the cookbook changed somewhere else since this page loaded it. Loading the latest version now; make your change again.")
+          await loadRecipes()
+          return
+        }
+        if (res.status === 401) {
+          // Session expired: keep the change, ask for a login, and send it once logged in again.
+          pendingRef.current = pendingRef.current ?? list
+          setSyncStatus("expired")
+          onSessionExpired()
+          return
+        }
+        if (!res.ok) { setSyncStatus("error"); return }
+        versionRef.current = res.headers.get(VERSION_HEADER) || versionRef.current
+      }
+      setSyncStatus("saved"); setTimeout(() => setSyncStatus(s => s === "saved" ? "idle" : s), 2000)
+    } finally {
+      inFlightRef.current = false
+    }
+  }, [loadRecipes, onSessionExpired])
+
+  const saveRecipes = useCallback((updated) => {
     if (!versionRef.current) return // never save over a list that didn't load
     setRecipes(updated)
-    setSyncStatus("syncing")
-    try {
-      const res = await fetch(RECIPES_API, {
-        method: "POST",
-        credentials: "same-origin", // send the dh_session cookie so the write is authorized
-        headers: { "Content-Type": "application/json", [VERSION_HEADER]: versionRef.current },
-        body: JSON.stringify(updated),
-      })
-      if (res.status === 409) {
-        // Saved from another tab or device since this page loaded: don't overwrite it.
-        window.alert("Not saved: the cookbook changed somewhere else since this page loaded it. Loading the latest version now; make your change again.")
-        await loadRecipes()
-        return
-      }
-      if (!res.ok) throw new Error(res.status)
-      versionRef.current = res.headers.get(VERSION_HEADER) || versionRef.current
-      setSyncStatus("saved"); setTimeout(() => setSyncStatus("idle"), 2000)
-    } catch { setSyncStatus("error") }
-  }, [loadRecipes])
+    pendingRef.current = updated
+    flushSaves()
+  }, [flushSaves])
+
+  // Back from an expired session: send the change that was waiting for the login.
+  useEffect(() => { if (loggedIn && pendingRef.current) flushSaves() }, [loggedIn, flushSaves])
 
   const handleSave = (data) => {
     saveRecipes(editTarget ? recipes.map(r => r.id===editTarget.id ? {...data,id:r.id} : r) : [...recipes,{...data,id:nextId(recipes)}])
     setShowForm(false); setEditTarget(null)
   }
-  const handleDelete = (id) => { const updated = recipes.filter(r => r.id!==id); saveRecipes(updated); setDetail(null); setActiveTag("ALL"); setSearchQ("") }
+  const handleDelete = (id) => {
+    // The server refuses an empty cookbook (so a broken page can't wipe it), so say so up front.
+    if (recipes.length <= 1) { window.alert("Can't delete the last recipe: the cookbook can't be empty. Add another recipe first."); return }
+    const title = recipes.find(r => r.id===id)?.title || "this recipe"
+    if (!window.confirm(`Delete "${title}"? This can't be undone.`)) return
+    saveRecipes(recipes.filter(r => r.id!==id)); setDetail(null); setActiveTag("ALL"); setSearchQ("")
+  }
   const openNew  = () => { setEditTarget(null); setShowForm(true); setMobileMenuOpen(false) }
   const openEdit = (r) => { setDetail(null); setEditTarget(r); setShowForm(true) }
 
@@ -121,8 +161,8 @@ function Cookbook({ user, canEdit: loggedIn, onLogout, onLoginClick }) {
   })
   const featured = recipes.filter(r => r.featured && !searchQ && (activeTag==="ALL" || r.tags?.includes(activeTag)))
 
-  const syncColor = { saved:"#5EE05E", error:"#FF5555", syncing:"#F5E642", idle:"#F5E642" }[syncStatus] || "#F5E642"
-  const syncLabel = { saved:"✔ SAVED", error:"✕ OFFLINE", syncing:"↑ SYNCING", idle:"● LIVE" }[syncStatus]
+  const syncColor = { saved:"#5EE05E", error:"#FF5555", expired:"#FF5555", syncing:"#F5E642", idle:"#F5E642" }[syncStatus] || "#F5E642"
+  const syncLabel = { saved:"✔ SAVED", error:"✕ OFFLINE", expired:"✕ NOT SAVED", syncing:"↑ SYNCING", idle:"● LIVE" }[syncStatus]
 
   // ── MOBILE LAYOUT ──────────────────────────────────────────────────────────
   if (isMobile) {
@@ -295,6 +335,7 @@ function Cookbook({ user, canEdit: loggedIn, onLogout, onLoginClick }) {
         <div style={S.sidebarSync}>
           <div style={{color:syncColor,fontFamily:"'Bebas Neue',sans-serif",fontSize:11,letterSpacing:2}}>{syncLabel}</div>
           {syncStatus==="error" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Couldn’t reach the server</div>}
+          {syncStatus==="expired" && <div style={{color:"#444",fontSize:10,marginTop:2}}>Logged out. Log in again to save your change</div>}
           <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:10,paddingTop:10,borderTop:"1px solid #1A1A1A"}}>
             {canEdit ? (
               <>
@@ -428,6 +469,9 @@ export default function App() {
       .catch(() => {})
   }, [])
 
+  // A save got 401 (the 1-day session ran out): drop to read-only and ask for a login.
+  const handleSessionExpired = useCallback(() => { setUser(null); setShowLogin(true) }, [])
+
   const handleLogout = async () => {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }) } catch {}
     setUser(null)
@@ -440,6 +484,7 @@ export default function App() {
         canEdit={!!user}
         onLogout={handleLogout}
         onLoginClick={() => setShowLogin(true)}
+        onSessionExpired={handleSessionExpired}
       />
       {showLogin && (
         <Login
