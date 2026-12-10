@@ -12,11 +12,11 @@ Live at **https://dead-hungry.nathansachs.dev** (also `dead-hungry.pages.dev`).
 | Frontend | React 18 + Vite, inline JS styles, Bebas Neue / Special Elite / Barlow Condensed |
 | Icons | Iconify (searched and drawn through `api.iconify.design`) |
 | API | Cloudflare Pages Functions (`functions/`) |
-| Recipes + logins | Cloudflare D1, the shared `forge-db` database (`recipes` and `users` tables) |
+| Recipes + logins | Cloudflare D1, the shared `deadair-platform-db` database (`recipes` and `users` tables) |
 | Photos | Cloudflare R2 bucket `dead-hungry-images`, served from `img.dead-hungry.nathansachs.dev` |
 | Auth | `auth-core` (git submodule): PBKDF2 passwords and HS256 session tokens, shared with forge |
 
-`forge-db` is shared with the owner's other apps (forge, slowsta, and Deadair's logins). Its
+`deadair-platform-db` is shared with the owner's other apps (forge, slowsta, and Deadair's logins). Its
 schema and migrations live in the separate `deadair-platform` repo (`db/`), not here, and users are
 created there too. One account logs into every app.
 
@@ -58,10 +58,10 @@ npm run dev        # UI only, at http://localhost:5173 (the /api routes won't an
 To run the API too, use wrangler's local mode, which gives the functions a local, empty D1 and
 R2 (never the production ones):
 
-1. Create the local tables from the `deadair-platform` migrations:
+1. Create the local tables from the `deadair-platform` migrations. From a checkout of
+   deadair-platform next to this one, in its `db/` folder:
    ```bash
-   npx wrangler d1 execute forge-db --local --file=../deadair-platform/db/migrations/0001_users.sql
-   npx wrangler d1 execute forge-db --local --file=../deadair-platform/db/migrations/0002_recipes.sql
+   npx wrangler d1 migrations apply DB --local --persist-to ../../Dead-Hungry/.wrangler/state
    ```
 2. Copy `.dev.vars.example` to `.dev.vars` and set `JWT_SECRET` to any long random string.
 3. `npm run dev:cf` builds the app and serves it with the functions at http://localhost:8788.
