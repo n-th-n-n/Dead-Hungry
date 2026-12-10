@@ -1,3 +1,5 @@
+import { BGS } from "./styles.js"
+
 export const ICON_CATS = {
   "Food & Drink": [
     "ti-meat","ti-fish","tabler:egg","ti-bread","ti-cookie","ti-pizza","ti-burger-2",
@@ -39,11 +41,6 @@ export const ALL_ICONS = Object.values(ICON_CATS).flat()
 export const DEFAULT_TAGS = [
   "BREAKFAST","LUNCH","DINNER","DESSERT","SNACK","DRINK",
   "SPICY","VEGAN","VEGETARIAN","QUICK","COMFORT","WEEKEND","HEALTHY","MEAL-PREP",
-]
-
-export const BGS = [
-  "#1A1200","#001A10","#1A0010","#001018",
-  "#1A0A00","#0A1A00","#1A0000","#0A001A",
 ]
 
 export const getBg  = (id) => BGS[id % BGS.length]
@@ -98,4 +95,19 @@ export const SEED_RECIPES = [
     personal: true,
     featured: true,
   },
+]
+
+// Iconify serves the icon picker's icons and search results.
+export const ICONIFY_API = "https://api.iconify.design"
+
+// The icon picker's preset searches; the first loads when it opens.
+export const DEFAULT_SEARCHES = [
+  { label: "Food", query: "food" },
+  { label: "Drink", query: "drink" },
+  { label: "Kitchen", query: "kitchen" },
+  { label: "Vegetables", query: "vegetable" },
+  { label: "Meat", query: "meat" },
+  { label: "Dessert", query: "dessert" },
+  { label: "Mood", query: "mood" },
+  { label: "Fire", query: "fire" },
 ]
