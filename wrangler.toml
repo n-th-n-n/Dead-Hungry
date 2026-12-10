@@ -2,13 +2,13 @@ name = "dead-hungry"
 compatibility_date = "2026-06-16"
 pages_build_output_dir = "dist"
 
-# The shared forge-db D1 database (schema in n-th-n-n/deadair-platform, db/): Dead-Hungry's
+# The shared deadair-platform-db D1 database (schema in n-th-n-n/deadair-platform, db/): Dead-Hungry's
 # `recipes` table, plus the `users` table every app logs in with and `login_attempts`, where
 # every app counts failed logins.
 [[d1_databases]]
 binding = "DB"
-database_name = "forge-db"
-database_id = "d6d15f18-41d3-44dc-b124-ef837dfdcaf4"
+database_name = "deadair-platform-db"
+database_id = "50913f99-f4c4-4712-bb80-d91e4c7da749"
 
 # Recipe photos uploaded by the owner.
 [[r2_buckets]]
